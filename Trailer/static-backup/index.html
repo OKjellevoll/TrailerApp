@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Trailer App</title>
+</head>
+<body>
+  <h1>Trailer App</h1>
+
+  <h3>Login</h3>
+  <input id="user" value="admin" placeholder="Username">
+  <input id="pass" type="password" value="admin123" placeholder="Password">
+  <button onclick="login()">Login</button>
+  <p id="token"></p>
+
+  <h3>Upload Trailer</h3>
+  <input id="title" placeholder="Movie title">
+  <input id="file" type="file" accept="video/mp4">
+  <button onclick="upload()">Upload & Process</button>
+
+  <h3>Status</h3>
+  <button onclick="status()">Check Status</button>
+  <pre id="status"></pre>
+
+  <h3>Video</h3>
+  <video id="player" controls width="400"></video>
+
+  <script>
+    let token = null;
+    let trailerId = null;
+    const API = "http://localhost:3000";
+
+    async function login() {
+      const res = await fetch(API+"/auth/login", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({
+          username: document.getElementById("user").value,
+          password: document.getElementById("pass").value
+        })
+      });
+      const data = await res.json();
+      token = data.token;
+      document.getElementById("token").innerText = "Logged in!";
+    }
+
+    async function upload() {
+      const title = document.getElementById("title").value;
+      const file = document.getElementById("file").files[0];
+      if (!token || !file) return alert("Login and choose a file first!");
+
+      // create trailer
+      let res = await fetch(API+"/trailers", {
+        method: "POST",
+        headers: {"Content-Type": "application/json", Authorization: "Bearer "+token},
+        body: JSON.stringify({ movieTitle: title })
+      });
+      let tr = await res.json();
+      trailerId = tr.id;
+
+      // upload file
+      const form = new FormData();
+      form.append("file", file);
+      await fetch(API+"/trailers/"+trailerId+"/upload", {
+        method: "POST",
+        headers: { Authorization: "Bearer "+token },
+        body: form
+      });
+
+      // start processing
+      await fetch(API+"/trailers/"+trailerId+"/process", {
+        method: "POST",
+        headers: { Authorization: "Bearer "+token }
+      });
+
+      alert("Uploaded and started processing!");
+    }
+
+    async function status() {
+      if (!trailerId) return alert("No trailer yet!");
+      const res = await fetch(API+"/trailers/"+trailerId);
+      const data = await res.json();
+      document.getElementById("status").innerText = JSON.stringify(data,null,2);
+
+      if (data.renditions && data.renditions.length > 0) {
+        document.getElementById("player").src = API+"/trailers/"+trailerId+"/video";
+      }
+    }
+  </script>
+</body>
+</html>
